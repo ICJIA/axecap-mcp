@@ -107,6 +107,8 @@ Everything the MCP server does, the CLI does too, as of v0.3.0.
 | Needs-review results | `includeIncomplete` | `--include-incomplete` |
 | Wait for SPA selector | `waitFor` | `-w, --wait-for <selector>` |
 | Save full JSON | `directory` | `-d, --directory <path>` |
+| Audit an HTTP 4xx/5xx page anyway | `allowHttpError` | `--allow-http-error` |
+| Fail CI on violations | — (MCP results carry the count) | `--fail-on-violations` (exit 2) |
 | Audit raw HTML | `audit_html` (`html` string) | `axecap audit-html <file>`, or `-` for stdin |
 | List / filter rules | `get_rules` | `axecap rules [-l] [-c] [-s]` |
 | Rule detail | `get_rule_info` | `axecap rule-info <id>` |
@@ -124,7 +126,7 @@ Everything the MCP server does, the CLI does too, as of v0.3.0.
 
 ### Prerequisites
 
-- **Node.js >= 18** (check with `node --version`)
+- **Node.js >= 20** (check with `node --version`)
 - **Claude Code**, **Cursor**, or any MCP-compatible client (for MCP mode)
 
 Playwright downloads Chromium automatically on first install — no separate browser install needed.
@@ -273,6 +275,7 @@ Run an axe-core accessibility audit on a web page at a specified WCAG conformanc
 | `includeIncomplete` | boolean | `false` | Include "needs review" results |
 | `waitFor` | string | — | CSS selector to wait for before auditing (for SPAs) |
 | `directory` | string | — | Save full JSON results to this directory |
+| `allowHttpError` | boolean | `false` | Audit the page even if it returns HTTP 4xx/5xx (e.g. a custom 404 page). By default such pages are refused with an error, so a 403 bot/CDN challenge (Cloudflare's "Just a moment…") or an error page can't pass as a clean audit. When allowed, the result starts with a `⚠ Page returned HTTP …` warning. |
 
 **Returns:** Compressed plain text with violation count, impact grouping, WCAG criteria, CSS selectors, and help URLs.
 
@@ -500,7 +503,8 @@ From there the model runs the usual loop: audit → read the violations → edit
 Tips for agents:
 
 - **Use `--quiet`.** It keeps progress logs off stderr, so the model's context only holds the report.
-- **Exit codes:** `0` on success, `1` on any error, with a single readable `Error: ...` line.
+- **Exit codes:** `0` when the audit ran (with or without violations), `1` on any error, with a single readable `Error: ...` line, and `2` when `--fail-on-violations` is given and violations were found.
+- **Error pages are refused:** a URL that answers HTTP 4xx/5xx (including bot challenges) is reported as `Error: Page returned HTTP 403 — not audited…` rather than audited. Add `--allow-http-error` to audit the error page itself.
 - **Other agents:** put the same note in whatever file your agent reads: `AGENTS.md` (Codex and others), `.cursor/rules`, `CONVENTIONS.md` (Aider), and so on.
 
   ```markdown
@@ -574,6 +578,12 @@ axecap audit http://localhost:3000 --wait-for "#app-loaded"
 # Save full JSON to directory
 axecap audit http://localhost:3000 --directory ~/reports
 
+# Audit a custom 404 page (HTTP 4xx/5xx pages are refused by default)
+axecap audit http://localhost:3000/missing --allow-http-error
+
+# CI gate: exit 2 if any violation is found
+axecap --quiet audit-html dist/index.html --fail-on-violations
+
 # Audit a local HTML file, or HTML piped on stdin (network requests blocked)
 axecap audit-html dist/index.html
 echo '<img src="a.png">' | axecap audit-html -
@@ -598,7 +608,7 @@ axecap status        # also Playwright/Node, and checks npm for a newer axe-core
 axecap --quiet audit http://localhost:3000
 ```
 
-The exit code is `1` on any error, so `axecap` also works in scripts and CI.
+Exit codes: `0` when the audit ran, `1` on any error, `2` when `--fail-on-violations` is set and violations were found, so `axecap` also works in scripts and CI.
 
 Run with no arguments, `axecap` starts the MCP server. MCP clients always launch it that way, with stdin piped. If you type plain `axecap` at a terminal, it prints help instead of sitting there waiting for JSON-RPC. The help starts with the axecap and axe-core versions, then lists the commands, examples and global flags.
 
@@ -676,6 +686,7 @@ The test suite covers:
 - **Sanitization** — control char stripping, newline removal, zero-width char removal, CSS-safe selector filtering
 - **Compression** — impact grouping, WCAG criterion extraction, selector deduplication, tiered element detail, delta mode filtering, output line + char limits
 - **Rule queries** — level filtering, criterion filtering, search, rule info lookup
+- **HTTP status** — 4xx/5xx pages refused by default, `allowHttpError` opt-in, warning line
 - **Error sanitization** — known-safe passthrough, connection/timeout/DNS mapping, path leakage prevention
 - **Config sanity** — all numeric limits positive, WCAG level tag cumulation, security constants
 

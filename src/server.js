@@ -4,7 +4,7 @@ import { readFileSync } from 'fs';
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import * as z from 'zod/v4';
-import { runAxeAudit, runAxeOnHtml, sanitizeError } from './runner.js';
+import { runAxeAudit, runAxeOnHtml, sanitizeError, httpStatusWarning } from './runner.js';
 import { compressResults, formatRuleList, formatRuleInfo } from './compress.js';
 import { getRules, getRuleInfo } from './rules.js';
 import { readPackageVersion, fetchLatestVersion } from './version.js';
@@ -59,6 +59,7 @@ server.registerTool(
       includeIncomplete: z.boolean().optional().describe('Include needs-review results in addition to violations'),
       waitFor: z.string().max(200).optional().describe('CSS selector to wait for before auditing (for SPAs)'),
       directory: z.string().max(500).optional().describe('Save full JSON results to this directory'),
+      allowHttpError: z.boolean().optional().describe('Audit the page even if it returns HTTP 4xx/5xx (e.g. to audit a custom 404 page). By default such pages are refused, since a bot challenge or error page would otherwise look like a clean audit.'),
     }),
   },
   async (params) => {
@@ -74,9 +75,10 @@ server.registerTool(
         includeIncomplete: params.includeIncomplete,
         waitFor: params.waitFor,
         directory: params.directory,
+        allowHttpError: params.allowHttpError,
       });
 
-      let text = compressResults(results, {
+      let text = httpStatusWarning(meta.httpStatus) + compressResults(results, {
         level: params.level || CONFIG.DEFAULT_LEVEL,
         bestPractices: params.bestPractices,
         experimental: params.experimental,
@@ -94,7 +96,7 @@ server.registerTool(
       return { content: [{ type: 'text', text }] };
     } catch (err) {
       log('error', err.message);
-      return { content: [{ type: 'text', text: `Error: ${sanitizeError(err)}` }] };
+      return { content: [{ type: 'text', text: `Error: ${sanitizeError(err)}` }], isError: true };
     }
   }
 );
@@ -141,7 +143,7 @@ server.registerTool(
       return { content: [{ type: 'text', text }] };
     } catch (err) {
       log('error', err.message);
-      return { content: [{ type: 'text', text: `Error: ${sanitizeError(err)}` }] };
+      return { content: [{ type: 'text', text: `Error: ${sanitizeError(err)}` }], isError: true };
     }
   }
 );
@@ -172,7 +174,7 @@ server.registerTool(
       return { content: [{ type: 'text', text }] };
     } catch (err) {
       log('error', err.message);
-      return { content: [{ type: 'text', text: `Error: ${sanitizeError(err)}` }] };
+      return { content: [{ type: 'text', text: `Error: ${sanitizeError(err)}` }], isError: true };
     }
   }
 );
@@ -195,7 +197,7 @@ server.registerTool(
       return { content: [{ type: 'text', text }] };
     } catch (err) {
       log('error', err.message);
-      return { content: [{ type: 'text', text: `Error: ${sanitizeError(err)}` }] };
+      return { content: [{ type: 'text', text: `Error: ${sanitizeError(err)}` }], isError: true };
     }
   }
 );
@@ -227,7 +229,7 @@ server.registerTool(
       return { content: [{ type: 'text', text }] };
     } catch (err) {
       log('error', err.message);
-      return { content: [{ type: 'text', text: `Error: ${sanitizeError(err)}` }] };
+      return { content: [{ type: 'text', text: `Error: ${sanitizeError(err)}` }], isError: true };
     }
   }
 );

@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.0] — 2026-12-15
+
+### Fixed
+
+- **Error pages are no longer reported as clean audits.** `audit_url` / `axecap audit` ignored the HTTP status, so a 404, a 5xx, or a 403 bot/CDN challenge (e.g. Cloudflare's "Just a moment…" page, which W3C served to headless Chromium) was audited as if it were the real page, typically giving a near-empty, falsely passing result. Pages answering HTTP 4xx/5xx are now refused with `Page returned HTTP <code> — not audited…`.
+- **MCP tool errors set `isError: true`** on all five tools, as the MCP spec expects, instead of returning the error as ordinary text content.
+
+### Added
+
+- `allowHttpError` (MCP) / `--allow-http-error` (CLI): audit a 4xx/5xx page anyway (e.g. a custom 404 page). The result then starts with a `⚠ Page returned HTTP …` warning.
+- `--fail-on-violations` on `axecap audit` and `axecap audit-html`: exit with code `2` when any violation is found, for CI gates. Default behaviour is unchanged (exit `0` whenever the audit ran).
+
+### Changed
+
+- **`@modelcontextprotocol/server` 2.0.0-beta.4 → 2.5.0** (stable; still exact-pinned). No code changes were needed. Handshake, tool listing and all five tools were verified over stdio.
+- **zod `^4.3.6` → `^4.6.7`**, which fixes GHSA-mrhx-c7xc-m3w5 (memory exhaustion validating oversized constrained collections). That advisory reached the project both directly and through the MCP SDK; `npm audit` now reports 0 vulnerabilities.
+- **Playwright `^1.49.0` → `^1.66.0`** (bundled Chromium updated; run `npx playwright install chromium` in an existing clone).
+- **`engines.node` `>=18` → `>=20`**, which the new MCP SDK and Playwright require. (commander stays on 14.x, because 15 requires Node 22.12.)
+
 ## [0.3.3] — 2026-11-17
 
 ### Changed
