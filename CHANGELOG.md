@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+
+- README: the `axecap status` and `axecap --version` examples show current versions (v0.4.0, axe-core 4.14.1, Playwright 1.66.0). The dependency table notes the exact-pinned stable MCP SDK 2.5.0 and the zod version that fixes GHSA-mrhx-c7xc-m3w5. A new "Updating an existing clone" note says to re-run `npx playwright install chromium` after pulling a Playwright upgrade.
+
 ## [0.4.0] — 2026-12-15
 
 ### Fixed

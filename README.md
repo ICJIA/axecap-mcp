@@ -155,6 +155,8 @@ npm install
 npx playwright install chromium
 ```
 
+**Updating an existing clone:** after `git pull`, run `npm install` and then `npx playwright install chromium` again. A Playwright upgrade (v0.4.0 moved to 1.66) needs its matching Chromium build, and the audit fails with "Browser not installed" until it's downloaded. If you use the CLI through the `install-cli.sh` alias/symlink, it runs straight from the clone, so pulling is all it takes to update it.
+
 ## Setup with Claude Code
 
 Claude Code manages MCP server lifecycle automatically — you register the server once, and Claude Code starts/stops it with each session.
@@ -411,9 +413,9 @@ Returns server version, axe-core version, Playwright version, and update availab
 
 ```
 axecap status
-  Server:     @icjia/axecap v0.1.0
-  axe-core:   v4.10.2 (latest: v4.10.2)
-  Playwright: v1.49.1
+  Server:     @icjia/axecap v0.4.0
+  axe-core:   v4.14.1 (latest)
+  Playwright: v1.66.0
   Node:       v22.22.0
   Platform:   darwin arm64
 ```
@@ -601,7 +603,7 @@ axecap rules --search contrast
 axecap rule-info color-contrast
 
 # Check versions
-axecap --version     # axecap v0.3.0 (axe-core v4.13.0)
+axecap --version     # axecap v0.4.0 (axe-core v4.14.1)
 axecap status        # also Playwright/Node, and checks npm for a newer axe-core
 
 # Quiet output (no progress logs on stderr), handy when Claude runs it
@@ -759,11 +761,11 @@ src/
 
 | Package | Purpose |
 |---------|---------|
-| `@modelcontextprotocol/server` | MCP server SDK (stdio transport, tool registration) |
+| `@modelcontextprotocol/server` | MCP server SDK (stdio transport, tool registration). Exact-pinned to the stable **2.5.0** (was `2.0.0-beta.4` before v0.4.0); every bump is checked with a stdio handshake and tool-call smoke test |
 | `axe-core` | Deque axe-core accessibility engine (MPL 2.0) — injected into page context |
 | `playwright` | Browser automation (launches Chromium, navigates, runs `page.evaluate`) |
 | `commander` | CLI subcommand parsing |
-| `zod` | Schema validation for MCP tool parameters |
+| `zod` | Schema validation for MCP tool parameters (`^4.6.7`, which fixes GHSA-mrhx-c7xc-m3w5) |
 
 **Not needed (unlike lightcap):**
 - No `lighthouse` — axe-core is the engine
