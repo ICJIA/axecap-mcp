@@ -17,7 +17,7 @@
     "README.md"
   ],
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "keywords": [
     "mcp",
@@ -34,10 +34,10 @@
     "url": "git+https://github.com/ICJIA/axecap-mcp.git"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.0.0-beta.4",
+    "@modelcontextprotocol/server": "2.5.0",
     "axe-core": "^4.14.1",
     "commander": "^14.0.3",
-    "playwright": "^1.49.0",
-    "zod": "^4.3.6"
+    "playwright": "^1.66.0",
+    "zod": "^4.6.7"
   }
 }

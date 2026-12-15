@@ -191,6 +191,7 @@ const KNOWN_ERRORS = [
   'HTML content is required',
   'HTML content exceeds maximum length',
   'waitFor must be a CSS selector',
+  'Page returned HTTP',
 ];
 
 function sanitizeError(err) {
@@ -221,6 +222,31 @@ function sanitizeError(err) {
   // Generic fallback — never leak internal details
   log('error', `Unhandled error: ${msg}`);
   return 'Audit failed';
+}
+
+// ─── HTTP status ──────────────────────────────────────────────────
+
+// Returns the main document's HTTP status (null when Playwright reports no
+// response, e.g. same-document navigation). Throws for 4xx/5xx unless
+// allowHttpError is set.
+function checkHttpStatus(response, allowHttpError = false) {
+  if (!response) return null;
+  const status = response.status();
+  if (status >= 400 && !allowHttpError) {
+    throw new Error(
+      `Page returned HTTP ${status} — not audited. The server refused or failed the request ` +
+      '(missing page, server error, or a bot/CDN challenge such as Cloudflare). ' +
+      'Pass allowHttpError (CLI: --allow-http-error) to audit the error page anyway.'
+    );
+  }
+  return status;
+}
+
+// Warning line for results that came from an error page (allowHttpError).
+export function httpStatusWarning(httpStatus) {
+  return httpStatus >= 400
+    ? `⚠ Page returned HTTP ${httpStatus}: these results are for the error page, not the intended content.\n\n`
+    : '';
 }
 
 // ─── Browser lifecycle ────────────────────────────────────────────
@@ -325,7 +351,7 @@ async function _runAxeAudit(url, options = {}) {
 
     // Whole page-interaction phase is bounded by AUDIT_TIMEOUT as an overall
     // cap, on top of the per-stage nav/waitFor/axe timeouts below.
-    const { results, finalUrl } = await withTimeout((async () => {
+    const { results, finalUrl, httpStatus } = await withTimeout((async () => {
       const context = await browser.newContext({
         viewport: vp,
         userAgent: viewport === 'mobile'
@@ -348,10 +374,15 @@ async function _runAxeAudit(url, options = {}) {
       // Navigate with timeout. 'load' (not 'networkidle') because real-world
       // pages with analytics/ads/long-poll never reach network idle and would
       // otherwise always hit the timeout; SPAs can use the waitFor option.
-      await page.goto(validatedUrl, {
+      const response = await page.goto(validatedUrl, {
         waitUntil: 'load',
         timeout: CONFIG.NAV_TIMEOUT,
       });
+
+      // Refuse to audit error pages (404s, 5xx, 403 bot/CDN challenges such
+      // as Cloudflare's "Just a moment…") unless explicitly allowed: their
+      // near-empty markup would otherwise read as a clean, passing audit.
+      const httpStatus = checkHttpStatus(response, options.allowHttpError);
 
       // Post-navigation SSRF check (catches redirects and DNS rebinding)
       const navigatedUrl = page.url();
@@ -383,7 +414,7 @@ async function _runAxeAudit(url, options = {}) {
         'axe-core audit timed out'
       );
 
-      return { results: axeResults, finalUrl: navigatedUrl };
+      return { results: axeResults, finalUrl: navigatedUrl, httpStatus };
     })(), CONFIG.AUDIT_TIMEOUT, 'axe-core audit timed out');
 
     const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
@@ -403,7 +434,7 @@ async function _runAxeAudit(url, options = {}) {
     return {
       results,
       jsonPath,
-      meta: { url: validatedUrl, finalUrl, viewport, level },
+      meta: { url: validatedUrl, finalUrl, viewport, level, httpStatus },
     };
   } finally {
     releaseSlot();
@@ -495,4 +526,4 @@ export function runAxeOnHtml(html, options) {
 
 export { sanitizeError };
 
-export const _test = { validateUrl, validateOutputDir, isWithinRoot, isBlockedIp, isPrivateAddress, isIpLiteral, isBlockedRequestUrl, validateWaitFor, buildAxeConfig, acquireSlot, releaseSlot, withTimeout };
+export const _test = { checkHttpStatus, validateUrl, validateOutputDir, isWithinRoot, isBlockedIp, isPrivateAddress, isIpLiteral, isBlockedRequestUrl, validateWaitFor, buildAxeConfig, acquireSlot, releaseSlot, withTimeout };

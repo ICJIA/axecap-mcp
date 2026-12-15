@@ -2,7 +2,7 @@
 
 import { program } from 'commander';
 import { readFileSync } from 'fs';
-import { runAxeAudit, runAxeOnHtml, sanitizeError } from './runner.js';
+import { runAxeAudit, runAxeOnHtml, sanitizeError, httpStatusWarning } from './runner.js';
 import { compressResults, formatRuleList, formatRuleInfo } from './compress.js';
 import { getRules, getRuleInfo } from './rules.js';
 import { readPackageVersion, fetchLatestVersion } from './version.js';
@@ -42,6 +42,12 @@ function clampInt(val, min, max, fallback) {
   return Math.max(min, Math.min(max, n));
 }
 
+// Exit codes: 0 = audit ran (violations or not), 1 = error, 2 = violations
+// found and --fail-on-violations was given.
+function setViolationExitCode(results, opts) {
+  if (opts.failOnViolations && results.violations.length > 0) process.exitCode = 2;
+}
+
 program
   .command('audit <url>')
   .description('Run an axe-core accessibility audit at a specified WCAG level')
@@ -55,6 +61,8 @@ program
   .option('--include-incomplete', 'Include needs-review results')
   .option('-w, --wait-for <selector>', 'CSS selector to wait for before auditing')
   .option('-d, --directory <path>', 'Save full JSON results to directory')
+  .option('--allow-http-error', 'Audit the page even if it returns HTTP 4xx/5xx (refused by default)')
+  .option('--fail-on-violations', 'Exit with code 2 when any violation is found (for CI)')
   .action(async (url, opts) => {
     try {
       const rules = opts.rules ? opts.rules.split(',').map(s => s.trim()).filter(Boolean) : undefined;
@@ -71,9 +79,10 @@ program
         includeIncomplete: opts.includeIncomplete,
         waitFor: opts.waitFor,
         directory: opts.directory,
+        allowHttpError: opts.allowHttpError,
       });
 
-      console.log(compressResults(results, {
+      console.log(httpStatusWarning(meta.httpStatus) + compressResults(results, {
         level: opts.level,
         bestPractices: opts.bestPractices,
         experimental: opts.experimental,
@@ -87,6 +96,7 @@ program
       if (jsonPath) {
         console.log(`\nFull JSON results saved: ${jsonPath}`);
       }
+      setViolationExitCode(results, opts);
     } catch (err) {
       console.error(`Error: ${sanitizeError(err)}`);
       process.exitCode = 1;
@@ -103,6 +113,7 @@ program
   .option('-n, --max-violations <n>', 'Top N violations per impact group', '10')
   .option('-v, --viewport <type>', 'desktop or mobile', 'desktop')
   .option('--include-incomplete', 'Include needs-review results')
+  .option('--fail-on-violations', 'Exit with code 2 when any violation is found (for CI)')
   .action(async (file, opts) => {
     let html;
     try {
@@ -135,6 +146,7 @@ program
         url: file === '-' ? 'stdin' : file,
         viewport: opts.viewport,
       }));
+      setViolationExitCode(results, opts);
     } catch (err) {
       console.error(`Error: ${sanitizeError(err)}`);
       process.exitCode = 1;
