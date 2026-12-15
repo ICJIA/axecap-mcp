@@ -9,6 +9,7 @@ import { compressResults, formatRuleList, formatRuleInfo } from './compress.js';
 import { getRules, getRuleInfo } from './rules.js';
 import { readPackageVersion, fetchLatestVersion } from './version.js';
 import { CONFIG, setVerbosity, log } from './config.js';
+import { checkForUpdate, updateNotice, statusNote, detectInstallMode } from './update-check.js';
 
 if (process.argv.includes('--verbose')) setVerbosity('verbose');
 if (process.argv.includes('--quiet')) setVerbosity('quiet');
@@ -33,6 +34,27 @@ async function getLatestAxeVersion() {
 }
 
 log('info', `Server v${serverVersion} | axe-core v${axeVersion} | Playwright v${playwrightVersion}`);
+
+// Non-blocking "newer axecap on npm?" check (cached 24h on disk). When the
+// server is out of date, the first audit result of the session carries a
+// one-line notice so the model (and the user) see it; later results don't.
+// Audits never wait on it: if the check hasn't finished, a later audit
+// carries the notice instead.
+let _updateInfo = null;
+let _updateNoticeShown = false;
+checkForUpdate({ current: serverVersion }).catch(() => null).then((info) => {
+  _updateInfo = info;
+  const notice = updateNotice(info);
+  if (notice) log('info', notice);
+});
+
+function withUpdateNotice(text) {
+  if (_updateNoticeShown) return text;
+  const notice = updateNotice(_updateInfo);
+  if (!notice) return text;
+  _updateNoticeShown = true;
+  return `${text}\n\n${notice}`;
+}
 
 // ─── MCP Server ────────────────────────────────────────────────────
 
@@ -93,7 +115,7 @@ server.registerTool(
         text += `\n\nFull JSON results saved: ${jsonPath}`;
       }
 
-      return { content: [{ type: 'text', text }] };
+      return { content: [{ type: 'text', text: withUpdateNotice(text) }] };
     } catch (err) {
       log('error', err.message);
       return { content: [{ type: 'text', text: `Error: ${sanitizeError(err)}` }], isError: true };
@@ -140,7 +162,7 @@ server.registerTool(
         viewport: params.viewport || CONFIG.DEFAULT_VIEWPORT,
       });
 
-      return { content: [{ type: 'text', text }] };
+      return { content: [{ type: 'text', text: withUpdateNotice(text) }] };
     } catch (err) {
       log('error', err.message);
       return { content: [{ type: 'text', text: `Error: ${sanitizeError(err)}` }], isError: true };
@@ -207,19 +229,23 @@ server.registerTool(
 server.registerTool(
   'get_status',
   {
-    description: 'Returns axecap server version, installed axe-core version, Playwright version, and whether a newer axe-core version is available on npm.',
+    description: 'Returns axecap server version (and whether a newer axecap is published on npm, with the update command for how it is installed), installed axe-core version and whether a newer one exists, Playwright version, Node version and platform.',
     inputSchema: z.object({}),
   },
   async () => {
     try {
-      const latest = await getLatestAxeVersion();
+      const [latest, update] = await Promise.all([
+        getLatestAxeVersion(),
+        checkForUpdate({ current: serverVersion, force: true }).catch(() => null),
+      ]);
       const updateNote = (latest === 'unknown' || latest === axeVersion)
         ? '(latest)'
         : `(latest: v${latest} — update available)`;
 
       const text = [
         'axecap status',
-        `  Server:     @icjia/axecap v${serverVersion}`,
+        `  Server:     @icjia/axecap v${serverVersion} ${statusNote(update)}`,
+        `  Install:    ${detectInstallMode()}`,
         `  axe-core:   v${axeVersion} ${updateNote}`,
         `  Playwright: v${playwrightVersion}`,
         `  Node:       v${process.versions.node}`,

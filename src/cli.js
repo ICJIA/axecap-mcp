@@ -8,6 +8,7 @@ import { getRules, getRuleInfo } from './rules.js';
 import { readPackageVersion, fetchLatestVersion } from './version.js';
 import { extractVerbosity, isServerInvocation } from './cli-args.js';
 import { CONFIG, setVerbosity } from './config.js';
+import { checkForUpdate, updateNotice, statusNote, detectInstallMode } from './update-check.js';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)));
 const axeVersion = readPackageVersion('axe-core');
@@ -30,6 +31,9 @@ Global flags (any position):
   --quiet     errors only on stderr (keeps output to the report itself)
   --verbose   log timing, browser lifecycle, compression details
 
+Update check: audits print one line when a newer axecap is on npm (checked
+at most once a day). Set AXECAP_NO_UPDATE_CHECK=1 to turn it off.
+
 Run 'axecap <command> --help' for a command's options.
 With no arguments and piped stdin (as MCP clients launch it), axecap runs as an MCP server.`);
 
@@ -48,6 +52,17 @@ function setViolationExitCode(results, opts) {
   if (opts.failOnViolations && results.violations.length > 0) process.exitCode = 2;
 }
 
+// Started alongside the audit so the (daily, cached) npm lookup overlaps the
+// browser work instead of adding to it. Never rejects.
+function startUpdateCheck() {
+  return checkForUpdate({ current: pkg.version }).catch(() => null);
+}
+
+async function printUpdateNotice(updatePromise) {
+  const notice = updateNotice(await updatePromise);
+  if (notice) console.log(`\n${notice}`);
+}
+
 program
   .command('audit <url>')
   .description('Run an axe-core accessibility audit at a specified WCAG level')
@@ -64,6 +79,7 @@ program
   .option('--allow-http-error', 'Audit the page even if it returns HTTP 4xx/5xx (refused by default)')
   .option('--fail-on-violations', 'Exit with code 2 when any violation is found (for CI)')
   .action(async (url, opts) => {
+    const updatePromise = startUpdateCheck();
     try {
       const rules = opts.rules ? opts.rules.split(',').map(s => s.trim()).filter(Boolean) : undefined;
       const maxViolations = clampInt(opts.maxViolations, 1, CONFIG.MAX_VIOLATIONS_CAP, CONFIG.MAX_VIOLATIONS_DEFAULT);
@@ -97,6 +113,7 @@ program
         console.log(`\nFull JSON results saved: ${jsonPath}`);
       }
       setViolationExitCode(results, opts);
+      await printUpdateNotice(updatePromise);
     } catch (err) {
       console.error(`Error: ${sanitizeError(err)}`);
       process.exitCode = 1;
@@ -115,6 +132,7 @@ program
   .option('--include-incomplete', 'Include needs-review results')
   .option('--fail-on-violations', 'Exit with code 2 when any violation is found (for CI)')
   .action(async (file, opts) => {
+    const updatePromise = startUpdateCheck();
     let html;
     try {
       html = readFileSync(file === '-' ? 0 : file, 'utf8');
@@ -147,6 +165,7 @@ program
         viewport: opts.viewport,
       }));
       setViolationExitCode(results, opts);
+      await printUpdateNotice(updatePromise);
     } catch (err) {
       console.error(`Error: ${sanitizeError(err)}`);
       process.exitCode = 1;
@@ -195,14 +214,18 @@ program
 
     const axeVersion = readPackageVersion('axe-core');
     const playwrightVersion = readPackageVersion('playwright');
-    const latestVersion = await fetchLatestVersion('axe-core');
+    const [latestVersion, update] = await Promise.all([
+      fetchLatestVersion('axe-core'),
+      checkForUpdate({ current: pkg.version, force: true }).catch(() => null),
+    ]);
 
     const updateNote = (latestVersion === 'unknown' || latestVersion === axeVersion)
       ? '(latest)'
       : `(latest: v${latestVersion} — update available)`;
 
     console.log('axecap status');
-    console.log(`  Server:     @icjia/axecap v${pkg.version}`);
+    console.log(`  Server:     @icjia/axecap v${pkg.version} ${statusNote(update)}`);
+    console.log(`  Install:    ${detectInstallMode()}`);
     console.log(`  axe-core:   v${axeVersion} ${updateNote}`);
     console.log(`  Playwright: v${playwrightVersion}`);
     console.log(`  Node:       v${process.versions.node}`);
