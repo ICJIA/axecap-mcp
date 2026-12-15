@@ -379,10 +379,6 @@ async function _runAxeAudit(url, options = {}) {
         timeout: CONFIG.NAV_TIMEOUT,
       });
 
-      // Refuse to audit error pages (404s, 5xx, 403 bot/CDN challenges such
-      // as Cloudflare's "Just a moment…") unless explicitly allowed: their
-      // near-empty markup would otherwise read as a clean, passing audit.
-      const httpStatus = checkHttpStatus(response, options.allowHttpError);
 
       // Post-navigation SSRF check (catches redirects and DNS rebinding)
       const navigatedUrl = page.url();
@@ -394,6 +390,13 @@ async function _runAxeAudit(url, options = {}) {
       } catch {
         throw new Error('Blocked URL');
       }
+
+      // Refuse to audit error pages (404s, 5xx, 403 bot/CDN challenges such
+      // as Cloudflare's "Just a moment…") unless explicitly allowed: their
+      // near-empty markup would otherwise read as a clean, passing audit.
+      // Runs AFTER the SSRF check, so a redirect to a blocked host always
+      // reports 'Blocked URL' and never leaks that host's status code.
+      const httpStatus = checkHttpStatus(response, options.allowHttpError);
 
       // Optional: wait for SPA element
       if (options.waitFor) {

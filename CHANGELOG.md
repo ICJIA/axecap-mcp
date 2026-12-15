@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
-- **Error pages are no longer reported as clean audits.** `audit_url` / `axecap audit` ignored the HTTP status, so a 404, a 5xx, or a 403 bot/CDN challenge (e.g. Cloudflare's "Just a moment…" page, which W3C served to headless Chromium) was audited as if it were the real page, typically giving a near-empty, falsely passing result. Pages answering HTTP 4xx/5xx are now refused with `Page returned HTTP <code> — not audited…`.
+- **Error pages are no longer reported as clean audits.** `audit_url` / `axecap audit` ignored the HTTP status, so a 404, a 5xx, or a 403 bot/CDN challenge (e.g. Cloudflare's "Just a moment…" page, which W3C served to headless Chromium) was audited as if it were the real page, typically giving a near-empty, falsely passing result. Pages answering HTTP 4xx/5xx are now refused with `Page returned HTTP <code> — not audited…`. The status check runs after the post-navigation SSRF check, so a redirect to a blocked internal host always reports `Blocked URL` and never reveals that host's status code.
 - **MCP tool errors set `isError: true`** on all five tools, as the MCP spec expects, instead of returning the error as ordinary text content.
 
 ### Added
