@@ -137,7 +137,7 @@ npx downloads and runs the package automatically. Nothing to install globally.
 
 ```bash
 # Test that it works
-npx -y @icjia/axecap --help
+npx -y @icjia/axecap@latest --help
 ```
 
 ### Option 2: Global install
@@ -165,11 +165,13 @@ Claude Code manages MCP server lifecycle automatically — you register the serv
 
 ```bash
 # Register for all projects (user-level)
-claude mcp add axecap -s user -- npx -y @icjia/axecap
+claude mcp add axecap -s user -- npx -y @icjia/axecap@latest
 
 # Or register for current project only
-claude mcp add axecap -s project -- npx -y @icjia/axecap
+claude mcp add axecap -s project -- npx -y @icjia/axecap@latest
 ```
+
+**Why `@latest`:** npx keeps downloaded packages in a cache and may reuse an old copy rather than checking npm. Naming `@latest` makes it look up the current version each time the server starts (one registry lookup per session; startup then needs network access). If you registered axecap without `@latest`, remove and re-add it: `claude mcp remove axecap -s user`, then the command above.
 
 ### Using a local clone
 
@@ -187,7 +189,7 @@ If you prefer, edit `~/.claude/settings.json`:
   "mcpServers": {
     "axecap": {
       "command": "npx",
-      "args": ["-y", "@icjia/axecap"]
+      "args": ["-y", "@icjia/axecap@latest"]
     }
   }
 }
@@ -225,7 +227,7 @@ Edit `~/.cursor/mcp.json` (create it if it doesn't exist):
   "mcpServers": {
     "axecap": {
       "command": "npx",
-      "args": ["-y", "@icjia/axecap"]
+      "args": ["-y", "@icjia/axecap@latest"]
     }
   }
 }
@@ -240,7 +242,7 @@ Create `.cursor/mcp.json` in your project root:
   "mcpServers": {
     "axecap": {
       "command": "npx",
-      "args": ["-y", "@icjia/axecap"]
+      "args": ["-y", "@icjia/axecap@latest"]
     }
   }
 }
@@ -253,7 +255,7 @@ After adding the configuration, restart Cursor. AxeCap's tools will be available
 AxeCap works with any MCP client that supports stdio transport. The server communicates over stdin/stdout using JSON-RPC (the MCP protocol). Configure your client to spawn:
 
 ```bash
-npx -y @icjia/axecap
+npx -y @icjia/axecap@latest
 ```
 
 No HTTP ports, no environment variables, no API keys required.
@@ -401,9 +403,9 @@ axe rule: color-contrast
 
 ### `get_status`
 
-Returns server version, axe-core version, Playwright version, and update availability.
+Returns the axecap version (with whether a newer axecap is on npm, and the update command for how it's installed), the install mode (`clone`, `npx` or `npm`), the axe-core version (with whether a newer axe-core exists), and the Playwright, Node and platform versions.
 
-> The "update available" check runs `npm view axe-core version`, a one-time network call at server startup (5s timeout, non-blocking). Offline or behind a firewall it simply reports `(latest)` — no audit functionality depends on it.
+> `get_status` and `axecap status` always ask npm directly (`npm view`, short timeout), skipping the daily cache described under [Staying up to date](#staying-up-to-date). Offline or behind a firewall, the axecap line reads `(update check unavailable)` and axe-core reads `(latest)`. No audit functionality depends on either.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
@@ -413,12 +415,35 @@ Returns server version, axe-core version, Playwright version, and update availab
 
 ```
 axecap status
-  Server:     @icjia/axecap v0.4.0
+  Server:     @icjia/axecap v0.5.0 (latest)
+  Install:    clone
   axe-core:   v4.14.1 (latest)
   Playwright: v1.66.0
   Node:       v22.22.0
   Platform:   darwin arm64
 ```
+
+## Staying up to date
+
+axecap tells you when a newer version is published. It never updates itself: an audit tool that downloads and runs new code on its own would be a supply-chain risk, and its results could change in the middle of a session.
+
+- **Audits carry a one-line notice when you're behind.** The CLI adds it at the end of each `audit` / `audit-html` report. The MCP server adds it to the first audit result of the session only, and logs it to stderr at startup.
+
+  ```
+  ℹ axecap v0.6.0 is available (this is v0.5.0). Update: cd /path/to/axecap-mcp && git pull && npm install && npx playwright install chromium
+  ```
+
+- **The update command matches how axecap is installed:**
+
+  | Install mode | Detected by | Update command |
+  |---|---|---|
+  | `clone` | a `.git` directory in the package root (dev clone, `install-cli.sh` alias/symlink) | `git pull && npm install && npx playwright install chromium` |
+  | `npx` | running from the npx cache | restart the MCP client; register with `@icjia/axecap@latest` so npx checks npm on each start |
+  | `npm` | anything else (global or project install) | `npm install -g @icjia/axecap@latest && npx playwright install chromium` |
+
+- **It costs almost nothing.** npm is asked at most once a day. The answer is cached in `~/.cache/axecap/update-check.json` (`$XDG_CACHE_HOME` if set, `%LOCALAPPDATA%` on Windows). The lookup runs alongside the audit with a 2.5 s timeout, so audits never wait on the network. Offline, it uses the last cached answer or prints nothing.
+- **A clone that's ahead of npm** (unreleased local work) is not reported as outdated.
+- **To turn it off,** set `AXECAP_NO_UPDATE_CHECK=1`, for example in CI or air-gapped machines. `axecap status` / `get_status` still report versions.
 
 ## WCAG Conformance Level Targeting
 
@@ -688,6 +713,7 @@ The test suite covers:
 - **Sanitization** — control char stripping, newline removal, zero-width char removal, CSS-safe selector filtering
 - **Compression** — impact grouping, WCAG criterion extraction, selector deduplication, tiered element detail, delta mode filtering, output line + char limits
 - **Rule queries** — level filtering, criterion filtering, search, rule info lookup
+- **Update check** — semver ordering, install-mode detection, daily cache / force / offline fallback / corrupt cache, opt-out env var, notice text
 - **HTTP status** — 4xx/5xx pages refused by default, `allowHttpError` opt-in, warning line
 - **Error sanitization** — known-safe passthrough, connection/timeout/DNS mapping, path leakage prevention
 - **Config sanity** — all numeric limits positive, WCAG level tag cumulation, security constants
@@ -744,6 +770,8 @@ src/
 ├── rules.js ............ axe-core rule registry queries (metadata, tags, filtering)
 ├── cli.js .............. Commander-based standalone CLI (MCP parity)
 ├── cli-args.js ......... Pure argv helpers (global flags, server-vs-CLI dispatch)
+├── update-check.js ..... "Newer axecap on npm?" check: install-mode detection, daily cache, notices
+├── version.js .......... Installed/latest package version lookups
 └── config.js ........... Constants, WCAG level tags, logging helper
 ```
 
@@ -754,6 +782,7 @@ src/
 | `compress.js` | `compressResults()` — impact grouping + WCAG refs + element dedup + help URLs; `formatRuleList()` / `formatRuleInfo()` — rule registry formatting |
 | `rules.js` | `getRules()` and `getRuleInfo()` — queries axe-core's built-in rule registry without launching a browser |
 | `cli.js` | `audit`, `audit-html`, `rules`, `rule-info`, `status` subcommands; starts MCP server mode on a bare invocation with piped stdin, prints help at a TTY |
+| `update-check.js` | `checkForUpdate()` (24 h disk cache, offline fallback, `AXECAP_NO_UPDATE_CHECK`), `detectInstallMode()` (`clone` / `npx` / `npm`) and the matching update command, `updateNotice()` / `statusNote()` |
 | `install-cli.sh` | macOS/Linux installer: deps + Chromium, `~/.zshrc`/`~/.bashrc` alias, `~/.local/bin` symlink, smoke test |
 | `config.js` | `CONFIG` object with all limits/thresholds/WCAG tags, `log(level, msg)` helper, `setVerbosity()` |
 
@@ -844,6 +873,10 @@ Full axe-core JSON is **never** returned to Claude. JSON can only be saved to di
 |------|-------------|
 | `--verbose` | Log audit timing, browser lifecycle, compression details |
 | `--quiet` | Log errors only |
+
+| Environment variable | Description |
+|------|-------------|
+| `AXECAP_NO_UPDATE_CHECK=1` | Turn off the "newer axecap available" check and notices (see [Staying up to date](#staying-up-to-date)) |
 
 ## ICJIA-specific usage
 

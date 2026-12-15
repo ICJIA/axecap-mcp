@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.0] — 2026-12-15
+
+### Added
+
+- **Update notice: "is a newer axecap published?"** axecap now tells you when npm has a newer version, with the exact update command for how it's installed (`clone`: `git pull && npm install && npx playwright install chromium`; `npx`: restart the client and register with `@latest`; `npm`: `npm install -g @icjia/axecap@latest`). It never updates itself, which would be a supply-chain risk and could change results mid-session.
+  - CLI: one line at the end of `audit` / `audit-html` reports when outdated.
+  - MCP: one line on the first audit result of each session (and a stderr log at startup); later results are unchanged.
+  - `axecap status` / `get_status` show `(latest)` or the update command on the Server line, plus a new `Install:` line (`clone`, `npx` or `npm`). They always ask npm directly.
+  - npm is asked at most once a day (cached in `~/.cache/axecap/update-check.json`, honouring `XDG_CACHE_HOME` / `LOCALAPPDATA`). The lookup has a 2.5 s timeout and runs alongside the audit, so audits don't wait on it. Offline it falls back to the cached answer or stays silent. A clone ahead of npm isn't flagged.
+  - `AXECAP_NO_UPDATE_CHECK=1` turns it off.
+- `src/update-check.js` with tests (`test/update-check.test.js`).
+
+### Changed
+
+- README: npx examples and MCP client configs use **`@icjia/axecap@latest`**. Plain `npx -y @icjia/axecap` can keep reusing an old copy from the npx cache; `@latest` makes npx check npm on each server start. New "Staying up to date" section, and the `AXECAP_NO_UPDATE_CHECK` variable under "Configuration flags".
+
 ## [0.4.1] — 2026-12-15
 
 ### Changed
