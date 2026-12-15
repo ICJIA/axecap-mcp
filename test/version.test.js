@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'module';
-import { readPackageVersion, npmBinary } from '../src/version.js';
+import { readPackageVersion, npmBinary, isValidVersion, NPM_REGISTRY } from '../src/version.js';
 
 const require = createRequire(import.meta.url);
 
@@ -32,5 +32,19 @@ describe('npmBinary', () => {
   it('uses npm on macOS and Linux', () => {
     assert.equal(npmBinary('darwin'), 'npm');
     assert.equal(npmBinary('linux'), 'npm');
+  });
+});
+
+describe('isValidVersion', () => {
+  it('accepts whole semver strings only', () => {
+    assert.equal(isValidVersion('4.14.1'), true);
+    assert.equal(isValidVersion('2.0.0-beta.4'), true);
+    assert.equal(isValidVersion('4.14.1 extra'), false);
+    assert.equal(isValidVersion('4.14.1\nx'), false);
+    assert.equal(isValidVersion('4.14'), false);
+    assert.equal(isValidVersion(null), false);
+  });
+  it('pins the public registry', () => {
+    assert.equal(NPM_REGISTRY, 'https://registry.npmjs.org/');
   });
 });

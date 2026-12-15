@@ -11,7 +11,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { fetchLatestVersion } from './version.js';
+import { fetchLatestVersion, isValidVersion } from './version.js';
 
 export const PACKAGE_NAME = '@icjia/axecap';
 export const CHECK_TTL_MS = 24 * 60 * 60 * 1000;
@@ -66,7 +66,7 @@ export function defaultCacheFile(env = process.env, platform = process.platform)
 function readCache(file) {
   try {
     const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (typeof data.checkedAt === 'number' && /^\d+\.\d+\.\d+/.test(data.latest)) return data;
+    if (Number.isFinite(data.checkedAt) && isValidVersion(data.latest)) return data;
   } catch {
     // missing or corrupt — treat as no cache
   }
@@ -103,14 +103,14 @@ export async function checkForUpdate({
     latest = cached.latest;
   } else {
     const fetched = await fetchLatest(PACKAGE_NAME);
-    if (fetched !== 'unknown') {
+    if (isValidVersion(fetched)) {
       latest = fetched;
       writeCache(cacheFile, { latest, checkedAt: now });
     } else if (cached) {
       latest = cached.latest; // offline: fall back to the stale cache
     }
   }
-  if (!latest) return null;
+  if (!isValidVersion(latest) || !isValidVersion(current)) return null;
 
   const outdated = compareSemver(latest, current) > 0;
   return { current, latest, outdated, mode, command: updateCommand(mode) };

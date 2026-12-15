@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
   - `axecap status` / `get_status` show `(latest)` or the update command on the Server line, plus a new `Install:` line (`clone`, `npx` or `npm`). They always ask npm directly.
   - npm is asked at most once a day (cached in `~/.cache/axecap/update-check.json`, honouring `XDG_CACHE_HOME` / `LOCALAPPDATA`). The lookup has a 2.5 s timeout and runs alongside the audit, so audits don't wait on it. Offline it falls back to the cached answer or stays silent. A clone ahead of npm isn't flagged.
   - `AXECAP_NO_UPDATE_CHECK=1` turns it off.
+  - Hardened against prompt injection: versions from npm and from the cache file must be a complete, length-bounded semver string (`isValidVersion`), or they're discarded. Trailing text, newlines and shell syntax can't reach the notice the model reads. `npm view` lookups (this one and the existing axe-core check) always go to `https://registry.npmjs.org/`, so a project or user `.npmrc` can't redirect them.
 - `src/update-check.js` with tests (`test/update-check.test.js`).
 
 ### Changed
